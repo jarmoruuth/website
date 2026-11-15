@@ -17,7 +17,7 @@ manifest on each server, and every command supports `--dry-run`.
 - `servers.json` holds the shared servers. Site files pull it in with `"include": "servers.json"`.
 - `deploy.json` is the default config, an example AutoIntegrate site with environments `product`,
   `test` and `debug`. Its `"name"` (`ai`) keeps its server manifests separate from other sites.
-  - `debug` is limited to the `autointegrate`, `sm` and `v8` components by its `"components"` list.
+  - `debug` is limited to the `autointegrate` and `v8` components by its `"components"` list.
 - For other sites, copy it (e.g. `am.json`) and pick it with `--config am`, which means `am.json`
   next to `deploy.py`, or give a full path. Without `--config`, `deploy.json` is used.
 
@@ -103,10 +103,10 @@ keeping their timestamps.
 
 ## PixInsight release workflow
 
-1. Build the signed ZIPs as before.
+1. Build the signed ZIP as before.
 2. Run `prepare --env <env>`. It reads versions from `version_source`
    (`autointegrate_version`/`autointegrate_info`, configurable with `version_var`/`info_var`),
-   computes the ZIP SHA-1s and renders the template.
+   computes the ZIP SHA-1 and renders the template.
    - A package whose ZIP SHA-1 equals the one in the current XRI keeps its `releaseDate`. Changed
      packages get the current local time (`yyyymmddhhmmss`, as before).
    - If the result is the same XML as the current XRI, the file is **left untouched**, so its
@@ -117,9 +117,10 @@ keeping their timestamps.
 4. `publish --component autointegrate`. Publishing refuses an XRI that is unsigned or whose SHA-1s
    don't match the ZIPs (`--dry-run` only warns). ZIPs are always published before the XRI.
 
-`--component v8` (or `sm`) also publishes the shared XRI, but only if the other package on the
-server already matches its local ZIP. Otherwise use `--component autointegrate`. The PixInsight
-signature itself is not cryptographically verified.
+`--component v8` publishes the ZIP and the XRI together. If more packages are added to
+`pixinsight.packages` later, the XRI is published with any one of them only when every other
+package on the server already matches its local ZIP. The PixInsight signature itself is not
+cryptographically verified.
 
 In the example, test and debug share one local folder, so they use the same signed XRI.
 

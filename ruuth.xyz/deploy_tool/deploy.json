@@ -13,7 +13,7 @@
     "debug": {
       "local_root": "/replace-path-to-your-local-test-root",
       "remote_root": "/replace-path-to-your-remote-debug-root",
-      "components": ["autointegrate", "sm", "v8"]
+      "components": ["autointegrate", "v8"]
     }
   },
   "components": {
@@ -39,14 +39,10 @@
     },
     "autointegrate": {
       "files": [
-        "autointegrate/autointegrate-sm.zip",
         "autointegrate/autointegrate-v8.zip",
         "autointegrate/index.html",
         "autointegrate/updates.xri"
       ]
-    },
-    "sm": {
-      "files": ["autointegrate/autointegrate-sm.zip"]
     },
     "v8": {
       "files": ["autointegrate/autointegrate-v8.zip"]
@@ -56,13 +52,6 @@
     "template": "autointegrate/updates.xri.template",
     "xri": "autointegrate/updates.xri",
     "packages": {
-      "sm": {
-        "placeholder": "SM",
-        "zip": "autointegrate/autointegrate-sm.zip",
-        "version_source": "autointegrate/sm/src/scripts/AutoIntegrate/AutoIntegrateGlobal.js",
-        "version_var": "autointegrate_version",
-        "info_var": "autointegrate_info"
-      },
       "v8": {
         "placeholder": "V8",
         "zip": "autointegrate/autointegrate-v8.zip",
