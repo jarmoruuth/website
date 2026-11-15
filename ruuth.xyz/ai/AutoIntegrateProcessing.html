@@ -52,7 +52,7 @@
 <div class="page">
 
 <div class="inshort">
-<p><b>In short:</b> details of the processing steps, roughly in the order they run: alignment and integration, linear processing, stretching and stars. <i>AutoContinue</i> reruns processing from intermediate images, for example after a manual fix. External tools like RC Astro tools, GraXpert and StarNet are described at the end.</p><p>Settings that are in the <i>Other</i>, <i>Preprocessing</i>, <i>Integration</i> and <i>Postprocessing</i> tabs are visible only in <span class="badge">Expert mode</span>. Settings in the <i>Files</i>, <i>Settings</i>, <i>Tools</i>, <i>Enhancements</i> and <i>Interface</i> tabs are visible also in <span class="badge simple">Simple mode</span>.</p>
+<p><b>In short:</b> details of the processing steps, roughly in the order they run: alignment and integration, linear processing, stretching and stars. <i>AutoContinue</i> reruns processing from intermediate images, for example after a manual fix. External tools like RC Astro tools and StarNet are described at the end.</p><p>Settings that are in the <i>Other</i>, <i>Preprocessing</i>, <i>Integration</i> and <i>Postprocessing</i> tabs are visible only in <span class="badge">Expert mode</span>. Settings in the <i>Files</i>, <i>Settings</i>, <i>Tools</i>, <i>Enhancements</i> and <i>Interface</i> tabs are visible also in <span class="badge simple">Simple mode</span>.</p>
 </div>
 
 <div class="pagetoc">
@@ -65,7 +65,7 @@
 <li><a href="#stars"><b>Stars</b></a>: <a href="#removing_stars">Removing and stretching stars</a> &middot; <a href="#reducing_stars">Reducing stars</a> &middot; <a href="#combining_starless_and_star_images">Combining starless and star images</a></li>
 <li><a href="#autocontinue"><b>AutoContinue</b></a></li>
 <li><a href="#toolselection"><b>Selecting tools</b></a></li>
-<li><a href="#external_tools"><b>External tools</b></a>: <a href="#rcastrotools">RC Astro tools support</a> &middot; <a href="#graxpertsupport">GraXpert support</a> &middot; <a href="#starnetsupport">StarNet and DeepSNR support</a></li>
+<li><a href="#external_tools"><b>External tools</b></a>: <a href="#rcastrotools">RC Astro tools support</a> &middot; <a href="#starnetsupport">StarNet and DeepSNR support</a></li>
 </ul>
 </div>
 
@@ -279,7 +279,6 @@ There are options to use the following processes for gradient correction.
   <li>ABE (AutomaticBackgroundExtractor)</li>
   <li>DBE (DynamicBackgroundExtraction)</li>
   <li>MultiscaleGradientCorrection</li>
-  <li>GraXpert</li>
 </ul>
 
 <p>
@@ -296,7 +295,6 @@ Notes on different gradient correction methods:
 </p>
 <ul>
   <li>When DBE is used, sample points are set automatically for the image.</li>
-  <li>If GraXpert is used, it must be installed separately as it is an external tool.</li>
   <li>When using MultiscaleGradientCorrection you need to set up the MARS database in PixInsight. 
     Note that the MARS database does not yet cover the whole sky. 
     If the image area is not in the MARS database, normal GradientCorrection is used.
@@ -441,14 +439,14 @@ is not embedded into image metadata it can be given in the <i>Focal length</i> f
 
 <p>
 Deconvolution and sharpening is done by default. The tool is selected in the <i>Settings / Tools</i> section.
-With the default <i>Auto</i> option BlurXTerminator or GraXpert deconvolution is used if available. Deconvolution
+With the default <i>Auto</i> option BlurXTerminator is used if available. Deconvolution
 is run on the linear image just before stretching. If no deconvolution tool is available, MultiscaleLinearTransform
 sharpening is run on the non-linear image using a luminance and star mask to target light parts of the image.
 </p>
 <p>
 Settings are in the <i>Postprocessing / Sharpening and deconvolution</i> section. Option <i>No sharpening</i> skips
 all deconvolution and sharpening. The section also has settings for
-<a href="#rcastrotools">BlurXTerminator</a> and <a href="#graxpertsupport">GraXpert deconvolution</a>.
+<a href="#rcastrotools">BlurXTerminator</a>.
 </p>
 
 <h3 id="noisereduction">Noise reduction</h3>
@@ -458,7 +456,7 @@ all deconvolution and sharpening. The section also has settings for
 <p>
 Option <i>Auto</i> selects automatically correct time for noise reduction. It is the default option.
 Noise reduction is done on the processed linear image, that is, on the combined RGB or color/OSC image and on
-the luminance image. It is done after possible deconvolution with BlurXTerminator or GraXpert deconvolution
+the luminance image. It is done after possible deconvolution with BlurXTerminator
 and before the image is stretched to non-linear. Noise reduction is done on the combined image and not on the
 individual channel images.
 </p>
@@ -477,14 +475,14 @@ Option <i>Processed linear image</i> does noise reduction on processed RGB image
 Option <i>Non-linear image</i> does noise reduction in non-linear state after stretching on combined and luminance images.
 </p>
 <p>
-Noise reduction should be done after BlurXTerminator or GraXpert deconvolution. Option <i>Auto</i> does that,
+Noise reduction should be done after BlurXTerminator deconvolution. Option <i>Auto</i> does that,
 other possible options are <i>Processed linear image</i> and <i>Non-linear image</i>. Note that option
 <i>Combined image</i> does noise reduction before deconvolution. But it is always good to experiment what is
 best for your own data.
 </p>
 <p>
 The noise reduction tool is selected in the <i>Settings / Tools</i> section. By default the <i>Auto</i> option uses the
-best available AI tool in the order MLDenoise, NoiseXTerminator, DeepSNR and GraXpert denoise. If none of them is available,
+best available AI tool in the order MLDenoise, NoiseXTerminator and DeepSNR. If none of them is available,
 MultiscaleLinearTransform is used. Any of these tools can also be selected explicitly, see <a href="#toolselection">Selecting tools</a>.
 </p>
 <p>
@@ -837,8 +835,8 @@ Explanation of terms used in image names:
 </p>
 <ul>
 <li><i>filter</i> = Mono camera filter name, one of L, R, G, B, H, S or O.</li>
-<li><i>CGext</i> = Gradient Corrected image, for example manual DBE or GraXpert is run on image. Postfix can be _GC,
-  _ABE, _DBE or _GraXpert. </li>
+<li><i>CGext</i> = Gradient Corrected image, for example manual DBE is run on image. Postfix can be _GC,
+  _ABE or _DBE. </li>
 </ul>
 
 <h4>Simple example of using AutoContinue</h4>
@@ -870,9 +868,9 @@ Crop images to remove all black borders. If you want to use automatic cropping y
 <i>Save cropped images</i> during base processing. Then it is possible to use cropped images with _crop extension.
 </li>
 <li>
-Run gradient correction on images. New images must have an extension like _DBE or _GraXpert. 
+Run gradient correction on images. New images must have an extension like _ABE or _DBE. 
 So gradient corrected Integration_R could be Integration_R_DBE, or Integration_RGB could be 
-Integration_RGB_GraXpert.
+Integration_RGB_ABE.
 </li>
 <li>
 Select processing options and click AutoContinue. 
@@ -929,20 +927,19 @@ If a tool is selected explicitly but it is not installed, a warning is given and
 <table class="simple">
 <tr><th>Step</th><th>Auto checks tools in this order</th><th>If none is available</th></tr>
 <tr><td>Gradient correction</td><td>GradientCorrection</td><td>ABE on old PixInsight versions</td></tr>
-<tr><td>Noise removal</td><td>MLDenoise, NoiseXTerminator, DeepSNR, GraXpert denoise</td><td>MultiscaleLinearTransform</td></tr>
+<tr><td>Noise removal</td><td>MLDenoise, NoiseXTerminator, DeepSNR</td><td>MultiscaleLinearTransform</td></tr>
 <tr><td>Star removal</td><td>StarXTerminator, StarNet2</td><td>Stars cannot be removed</td></tr>
-<tr><td>Deconvolution/sharpening</td><td>BlurXTerminator, GraXpert deconvolution</td><td>MultiscaleLinearTransform sharpening</td></tr>
+<tr><td>Deconvolution/sharpening</td><td>BlurXTerminator</td><td>MultiscaleLinearTransform sharpening</td></tr>
 </table>
 
 <p>
-MLDenoise is used by <i>Auto</i> only if the model file is set in the <i>Tools / MLDenoise</i> section, and GraXpert only if
-the GraXpert path is set in the <i>Tools / GraXpert</i> section. For gradient correction <i>Auto</i> always uses
+MLDenoise is used by <i>Auto</i> only if the model file is set in the <i>Tools / MLDenoise</i> section. For gradient correction <i>Auto</i> always uses
 GradientCorrection, other gradient correction tools must be selected explicitly.
 </p>
 <p>
 Selecting a tool does not turn the processing step on or off. That is done with the options of each step.
 Settings for each tool are in the section of the processing step where the tool is used. The <i>Tools</i> tab
-has only tool setup like the GraXpert path and the MLDenoise model file.
+has only tool setup like the MLDenoise model file.
 </p>
 
 <table class="simple">
@@ -1001,70 +998,6 @@ At least in Windows they are in the PixInsight/library directory.
 </p>
 <p>
 If you are getting tiling artifacts you can check <i>Large overlap</i> option. It runs slower but should give better results.
-</p>
-
-<h3 id="graxpertsupport">GraXpert support</h3>
-
-<p>
-It is possible to use GraXpert for gradient correction, denoising or deconvolution of the image.
-</p>
-
-<a href="ai_graxpert.jpg"><img src="ai_graxpert.jpg"></a>
-
-<h4>GraXpert gradient correction</h4>
-
-<a href="ai_graxpertgradient.jpg"><img src="ai_graxpertgradient.jpg"></a>
-
-<p>
-For gradient correction GraXpert can be used instead of default gradient correction.
-GraXpert can be used by selecting the <i>GraXpert</i> option in the <i>Settings / Tools</i> section.
-Smoothing and correction settings can be configured in the <i>GraXpert settings</i> sub-section of the
-<i>Postprocessing / Gradient correction</i> section. When GraXpert is used from the script it 
-always uses the AI model when removing gradients.
-</p>
-By default no gradient correction is done. To use GraXpert for gradient correction you need to also check one of
-the gradient correction options in the <i>Settings / Image processing parameters</i> section.
-</p>
-
-<h4>GraXpert denoise</h4>
-
-<a href="ai_graxpertdenoise.jpg"><img src="ai_graxpertdenoise.jpg"></a>
-<p>
-For denoising GraXpert can be used instead of default noise reduction. GraXpert can be used by selecting
-the <i>GraXpert denoise</i> option in the <i>Settings / Tools</i> section. <i>Auto</i> uses it if no other AI noise reduction tool is available. Smoothing and batch size 
-settings can be configured in the <i>Postprocessing / Noise reduction</i> section.
-</p>
-
-<h4>GraXpert deconvolution</h4>
-
-<a href="ai_graxpertdeconvolution.jpg"><img src="ai_graxpertdeconvolution.jpg"></a>
-<p>
-GraXpert deconvolution can be used to improve start quality and sharpen the image. It is used is used instead of 
-the default image sharpening. GraXpert deconvolution can be used by selecting the <i>GraXpert deconvolution</i>
-option in the <i>Settings / Tools</i> section. <i>Auto</i> uses it if BlurXTerminator is not available. Strength and FWHM settings can be configured in the 
-<i>Postprocessing / Sharpening and deconvolution</i> section for both stars and objects (non-stars). 
-</p>
-<p>
-Option <i>Use median FWHM</i> uses median FWHM from the subframe selector as the FWHM value. This value is calculated during
-AutoIntegrate processing and saved to the image metadata. Value is also printed to the AutoIntegrate.log file with a 
-name AutoIntegrateMEDFWHM.
-</p>
-
-<h4>GraXpert generic settings</h4>
-
-<a href="ai_graxpertsettings.jpg"><img src="ai_graxpertsettings.jpg"></a>
-<p>
-GraXpert is run as an external process so it must be installed on the computer before it can be used.
-</p>
-<p>
-To use GraXpert first the path to the GraXpert binary must be set in the <i>Tools / GraXpert</i> section. 
-</p>
-<p>
-GraXpert AI model must be loaded manually before it can be used from AutoIntegrate. 
-To load the AI model, run GraXpert manually once and close it. AutoIntegrate uses the default model.
-</p>
-<p>
-Note that AutoIntegrate supports GraXpert version 2.2.0 or later.
 </p>
 
 <h3 id="starnetsupport">StarNet and DeepSNR support</h3>
