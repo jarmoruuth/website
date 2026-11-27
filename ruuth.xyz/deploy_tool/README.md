@@ -86,7 +86,9 @@ python deploy.py prepare --config ai.json --env test
 | `status` | `publish --dry-run`. It still connects to read the manifests. |
 | `init` | Hashes the existing remote files and records **exact matches only** in the manifest. Uploads nothing. Run it once per environment before the first publish. |
 | `verify` | Ignores the manifest and compares the real remote file hashes with the local ones. |
-| `prepare` | Generates the PixInsight `updates.xri` from its template (see below). |
+| `prepare` | Checks the packages and generates the PixInsight `updates.xri` from its template (see below). |
+| `check-deps` | Checks the current package and the dependency copies of signed packages (see Signed packages). |
+| `new-package` | Creates the next signed package folder `pN` with copies of the installed dependencies. `--pi-version 1.9.6.1950` gives the first PixInsight version and build, otherwise it is asked. |
 
 By default the output lists only files that will be uploaded (`publish`/`status`) or that are
 missing or different (`init`/`verify`), followed by counts. Add `--verbose` (`-v`) to list every
@@ -123,6 +125,66 @@ package on the server already matches its local ZIP. The PixInsight signature it
 cryptographically verified.
 
 In the example, test and debug share one local folder, so they use the same signed XRI.
+
+## Signed packages
+
+A signature made with PixInsight CodeSign covers the signed script and every file it includes,
+except `<pjsr/...>` system includes. AutoIntegrate includes ImageSolver and AnnotateImage, so a
+PixInsight update that changes them makes the signatures invalid. Each set of these dependencies
+therefore gets its own package (`p1`, `p2`, ...), its own zip and its own `<platform>` block in the
+template, with a PixInsight version range such as `1.9.6.1950:1.9.99`. Old packages are frozen.
+
+Package folder, laid out like a PixInsight installation so that `../ImageSolver` resolves while
+signing:
+
+```
+autointegrate/p1/deps.txt                     PixInsight version, dependency versions and SHA-1s
+autointegrate/p1/src/scripts/AutoIntegrate/   scripts and .xsgn signatures, zipped
+autointegrate/p1/src/scripts/ImageSolver/     copy for signing only, not zipped, kept as archive
+autointegrate/p1/src/scripts/AnnotateImage/   copy for signing only, not zipped, kept as archive
+```
+
+Config keys in `pixinsight`:
+
+| Key | Meaning |
+|---|---|
+| `dependencies` | Dependency folders, e.g. `["ImageSolver", "AnnotateImage"]`. Turns the checks on. |
+| `dependencies_source` | Installed PixInsight scripts folder, e.g. `C:/Program Files/PixInsight/src/scripts` |
+| `current_package` | File naming the current package, e.g. `autointegrate/current_package.txt`. Bat files read it too. |
+| `package_dir` / `package_zip` | Name patterns for new packages: `autointegrate/{name}`, `autointegrate/autointegrate-{name}.zip` |
+| `script_folder` | Script folder inside `src/scripts`, default `AutoIntegrate` |
+
+Package keys:
+- `dir`: the package folder, required for a signed package.
+- `frozen: true`: the zip must stay identical to the one in the existing XRI.
+- `unsigned: true`: an old package without signatures. It skips the dependency and signature
+  checks.
+
+The environment key `sign_scripts: true` marks the environment where scripts are signed (test).
+The dependency copies are checked only there.
+
+Checks, in `check-deps` and at the start of `prepare`:
+- `current_package.txt` names a package in the config, and every other package is frozen.
+- In a signing environment, each package's dependency copies match its `deps.txt`, and the
+  installed dependencies still match the current package's `deps.txt`. If they don't, create a
+  new package.
+
+`prepare` also checks the current package's zip:
+- Every `.js` in the package folder is in the zip, with identical content.
+- There are no stale scripts in the zip.
+- Every `#feature-id` script has its `.xsgn` in the zip, newer than the newest script in the zip.
+
+Frozen zips must be unchanged. Only `.js` and `.jsh` files are hashed in `deps.txt`. Other files in
+the dependency folders are copied but not checked.
+
+`new-package` does the following:
+- Creates the next `pN` folder and copies the dependencies into it.
+- Writes `deps.txt` and `current_package.txt`.
+- Prints the manual edits: the config entry, the platform block for the template, the range to
+  close in the previous block, and the scripts to add to the CodeSign list.
+
+Run it only in the signing environment. Release copies the signed zip, the package's
+`src/scripts/AutoIntegrate` folder and `deps.txt` from test.
 
 ## Safety and limitations
 

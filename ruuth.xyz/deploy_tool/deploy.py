@@ -13,9 +13,11 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shlex
+import shutil
 import sys
 import tempfile
 import uuid
+import zipfile
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
@@ -434,6 +436,369 @@ def render_xri(root, repo, existing_entries, now=None):
     return out
 
 
+# ---------------------------------------------------------------------------
+# Signed packages: dependency copies, script signatures, frozen packages
+# ---------------------------------------------------------------------------
+#
+# A signed package has a folder ("dir") laid out like a PixInsight installation:
+#   <dir>/deps.txt                      PixInsight version and SHA-1s of the dependency copies
+#   <dir>/src/scripts/<script_folder>/  the package scripts and their .xsgn signatures (zipped)
+#   <dir>/src/scripts/<dependency>/     copies of PixInsight scripts, used only for signing
+# A signature covers every #included file except <pjsr/...> system includes, so it is valid only
+# with the exact dependency versions it was made with.
+
+DEPS_FILE = 'deps.txt'
+DEPENDENCY_EXTENSIONS = ('.js', '.jsh')
+FEATURE_ID = re.compile(rb'^[ \t]*#feature-id\b', re.MULTILINE)
+DEFINE_VERSION = re.compile(r'^[ \t]*#define[ \t]+VERSION[ \t]+"([^"]*)"', re.MULTILINE)
+PACKAGE_NAME = re.compile(r'p(\d+)', re.IGNORECASE)
+PI_VERSION = re.compile(r'\d+\.\d+\.\d+\.\d+')
+
+
+def script_folder(repo):
+    return repo.get('script_folder', 'AutoIntegrate')
+
+
+def package_root(root, name, spec):
+    if not spec.get('dir'):
+        raise ValueError(f'Package {name}: "dir" is required for a signed package (or set "unsigned": true)')
+    return root / relpath(spec['dir'])
+
+
+def signed_packages(repo):
+    """Packages whose scripts are signed. Without "dependencies" in the config nothing is checked."""
+    if not repo.get('dependencies'):
+        return []
+    return [(name, spec) for name, spec in repo['packages'].items() if not spec.get('unsigned')]
+
+
+def dependency_hashes(scripts_root, dependencies):
+    """{'ImageSolver/ImageSolver.js': sha1} for the includable files of each dependency folder."""
+    hashes = {}
+    for dep in dependencies:
+        folder = Path(scripts_root) / dep
+        if not folder.is_dir():
+            continue
+        for f in sorted(folder.rglob('*')):
+            if f.is_file() and f.suffix.lower() in DEPENDENCY_EXTENSIONS:
+                hashes[f'{dep}/{f.relative_to(folder).as_posix()}'] = digest(f, 'sha1')
+    return hashes
+
+
+def dependency_version(scripts_root, dep):
+    main = Path(scripts_root) / dep / f'{dep}.js'
+    m = DEFINE_VERSION.search(main.read_text(encoding='utf-8', errors='replace')) if main.is_file() else None
+    return m.group(1) if m else 'unknown'
+
+
+def read_deps(path):
+    """Return (metadata, hashes) from deps.txt: 'key=value' and 'sha1 <file>=<hex>' lines."""
+    meta, hashes = {}, {}
+    for line in Path(path).read_text(encoding='utf-8').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        key, sep, value = line.partition('=')
+        if not sep:
+            raise ValueError(f'{path}: invalid line {line!r}')
+        key, value = key.strip(), value.strip()
+        if key.startswith('sha1 '):
+            hashes[key[5:].strip()] = value.lower()
+        else:
+            meta[key] = value
+    return meta, hashes
+
+
+def write_deps(path, name, pi_version, scripts_root, dependencies):
+    lines = [f'# AutoIntegrate package {name}, written by deploy.py new-package. Do not edit.',
+             f'package={name}',
+             f'pixinsight={pi_version}',
+             f'created={dt.date.today().isoformat()}']
+    lines += [f'{dep}={dependency_version(scripts_root, dep)}' for dep in dependencies]
+    lines += [f'sha1 {rel}={h}' for rel, h in dependency_hashes(scripts_root, dependencies).items()]
+    Path(path).write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
+def hash_differences(expected, actual):
+    changed = sorted(k for k in expected if k in actual and expected[k] != actual[k])
+    missing = sorted(k for k in expected if k not in actual)
+    added = sorted(k for k in actual if k not in expected)
+    parts = [f'{label}: {", ".join(names)}' for label, names in
+             (('changed', changed), ('missing', missing), ('new', added)) if names]
+    return '; '.join(parts)
+
+
+def read_current_package(site):
+    rel = site.repo.get('current_package')
+    if not rel:
+        return None
+    path = site.root / relpath(rel)
+    return path.read_text(encoding='utf-8').strip() if path.is_file() else None
+
+
+def check_dependencies(site):
+    """Check current_package.txt against the config, and in a signing environment the dependency
+    copies of every package and the installed PixInsight scripts. Returns a list of problems."""
+    repo = site.repo
+    deps = repo.get('dependencies') or []
+    if not deps:
+        return []
+    problems = []
+    current = read_current_package(site)
+    if current is None and repo.get('current_package') and signed_packages(repo):
+        problems.append(f'Missing {site.root / relpath(repo["current_package"])}: it names the current package.')
+    if current is not None:
+        packages = repo['packages']
+        if current not in packages:
+            problems.append(f'Current package {current} is not in the config. Add it to "packages".')
+        elif packages[current].get('frozen'):
+            problems.append(f'Current package {current} is frozen.')
+        others = [n for n, s in packages.items() if n != current and not s.get('frozen')]
+        if others:
+            problems.append(f'Only the current package {current} may be non-frozen. '
+                            f'Add "frozen": true to: {", ".join(others)}')
+    if not site.env.get('sign_scripts'):
+        return problems  # Release copies signed files; it has no dependency copies.
+    expected_current = None
+    for name, spec in signed_packages(repo):
+        try:
+            folder = package_root(site.root, name, spec)
+        except ValueError as e:
+            problems.append(str(e))
+            continue
+        deps_path = folder / DEPS_FILE
+        if not deps_path.is_file():
+            problems.append(f'Package {name}: missing {deps_path}')
+            continue
+        _, expected = read_deps(deps_path)
+        if name == current:
+            expected_current = expected
+        diff = hash_differences(expected, dependency_hashes(folder / 'src/scripts', deps))
+        if diff:
+            problems.append(f'Package {name}: the dependency copies in {folder} differ from {DEPS_FILE} ({diff}). '
+                            f'Restore them from backup, they are needed to sign this package.')
+    if expected_current is not None:
+        source = Path(repo['dependencies_source']).expanduser()
+        diff = hash_differences(expected_current, dependency_hashes(source, deps))
+        if diff:
+            problems.append(f'{"/".join(deps)} in {source} changed since package {current} was created ({diff}). '
+                            f'Create a new package with new-package.')
+    return problems
+
+
+def check_signatures(root, repo, name, spec):
+    """The zip must hold the package folder's current .js files and an .xsgn for every #feature-id
+    script, made after the newest .js in the zip. Returns a list of problems."""
+    folder = package_root(root, name, spec) / 'src/scripts' / script_folder(repo)
+    zip_path = root / relpath(spec['zip'])
+    if not folder.is_dir():
+        return [f'Package {name}: script folder not found: {folder}']
+    if not zip_path.is_file():
+        return [f'Package {name}: ZIP not found: {zip_path}']
+    scripts = sorted(f for f in folder.iterdir() if f.is_file() and f.suffix.lower() == '.js')
+    features = [f for f in scripts if FEATURE_ID.search(f.read_bytes())]
+    if not features:
+        return [f'Package {name}: no #feature-id scripts in {folder}']
+    prefix = f'src/scripts/{script_folder(repo)}/'.lower()
+    problems = []
+    with zipfile.ZipFile(zip_path) as z:
+        entries = {i.filename.replace('\\', '/').lower(): i for i in z.infolist() if not i.is_dir()}
+        newest_js = None
+        for f in scripts:
+            info = entries.get(prefix + f.name.lower())
+            if info is None:
+                problems.append(f'{f.name} is missing from the zip')
+                continue
+            if z.read(info) != f.read_bytes():
+                problems.append(f'{f.name} in the zip differs from {folder}')
+            newest_js = max(newest_js or info.date_time, info.date_time)
+        names = {prefix + f.name.lower() for f in scripts}
+        stale = sorted(k[len(prefix):] for k in entries if k.startswith(prefix) and k.endswith('.js') and k not in names)
+        if stale:
+            problems.append(f'the zip has scripts that are no longer in {folder}: {", ".join(stale)}. Rebuild the zip.')
+        for f in features:
+            info = entries.get(prefix + f.stem.lower() + '.xsgn')
+            if info is None:
+                problems.append(f'{f.stem}.xsgn is missing from the zip')
+            elif newest_js and info.date_time < newest_js:
+                problems.append(f'{f.stem}.xsgn in the zip is older than the scripts in the zip')
+    if problems:
+        problems = [f'Package {name}: {p}' for p in problems]
+        problems.append(f'Package {name}: sign the #feature-id scripts in {folder} with CodeSign, then rebuild the zip.')
+    return problems
+
+
+def check_frozen(root, repo, existing_entries, xri_path):
+    problems = []
+    for name, spec in repo['packages'].items():
+        if not spec.get('frozen'):
+            continue
+        zip_path = root / relpath(spec['zip'])
+        filename = PurePosixPath(relpath(spec['zip'])).name
+        old = existing_entries.get(filename)
+        if not zip_path.is_file():
+            problems.append(f'Frozen package {name}: ZIP not found: {zip_path}')
+        elif old is None:
+            problems.append(f'Frozen package {name}: {filename} is not in {xri_path}')
+        elif old.get('sha1', '').lower() != digest(zip_path, 'sha1'):
+            problems.append(f'Frozen package {name}: {filename} has changed since {xri_path} was made. '
+                            f'A frozen zip must not be rebuilt: restore it, or remove "frozen" to release it.')
+    return problems
+
+
+def raise_problems(problems):
+    if problems:
+        raise ValueError('\n  '.join(['Package checks failed:'] + problems))
+
+
+def check_deps_command(site):
+    if not site.repo:
+        raise ValueError(f'Configuration {site.name} has no "pixinsight" section')
+    if not site.repo.get('dependencies'):
+        raise ValueError('No "dependencies" in the "pixinsight" section')
+    raise_problems(check_dependencies(site))
+    current = read_current_package(site)
+    print('Dependencies OK' + (f', current package {current}.' if current else '.'))
+    if not site.env.get('sign_scripts'):
+        print('NOTE: not a signing environment ("sign_scripts"), dependency copies were not checked.')
+
+
+def platform_range(template_path, zip_name):
+    """version="a:b" of the template <platform> that holds zip_name, or None."""
+    try:
+        root = ET.fromstring(Path(template_path).read_bytes())
+    except (OSError, ET.ParseError):
+        return None
+    for platform in root.findall('platform'):
+        if any(p.get('fileName') == zip_name for p in platform.findall('package')):
+            return platform.get('version')
+    return None
+
+
+def previous_build(version):
+    parts = version.split('.')
+    if len(parts) == 4 and parts[3].isdigit() and int(parts[3]) > 0:
+        return '.'.join(parts[:3] + [str(int(parts[3]) - 1)])
+    return f'<last build before {version}>'
+
+
+def new_package(site, pi_version=None):
+    """Create the next package folder pN with copies of the installed dependencies, write deps.txt
+    and current_package.txt, and print the manual steps."""
+    repo = site.repo
+    if not repo:
+        raise ValueError(f'Configuration {site.name} has no "pixinsight" section')
+    if not site.env.get('sign_scripts'):
+        raise ValueError(f'Environment {site.env_name} does not sign scripts ("sign_scripts": true). '
+                         f'Create packages in the signing environment.')
+    for key in ('dependencies', 'dependencies_source', 'package_dir', 'package_zip', 'current_package'):
+        if not repo.get(key):
+            raise ValueError(f'"{key}" is missing from the "pixinsight" section')
+    deps = repo['dependencies']
+    source = Path(repo['dependencies_source']).expanduser()
+    for dep in deps:
+        if not (source / dep).is_dir():
+            raise ValueError(f'Dependency folder not found: {source / dep}')
+
+    packages = repo['packages']
+    # The next number after the existing package folders. A config entry may already be there for
+    # it, added before the folder was created.
+    parent = (site.root / relpath(repo['package_dir'].format(name='p0'))).parent
+    numbers = [int(m.group(1)) for d in parent.iterdir()
+               if d.is_dir() and (m := PACKAGE_NAME.fullmatch(d.name))] if parent.is_dir() else []
+    name = f'p{max(numbers, default=0) + 1}'
+
+    current_path = site.root / relpath(repo['current_package'])
+    previous = current_path.read_text(encoding='utf-8').strip() if current_path.is_file() else None
+    if previous is None or previous == name:
+        open_packages = [n for n, s in packages.items() if not s.get('frozen') and n != name]
+        previous = open_packages[0] if len(open_packages) == 1 else None
+    dir_rel = relpath(repo['package_dir'].format(name=name))
+    zip_rel = relpath(repo['package_zip'].format(name=name))
+    folder = site.root / dir_rel
+    if folder.exists():
+        raise ValueError(f'{folder} already exists')
+
+    if pi_version is None:
+        pi_version = input('PixInsight version and build of the first release this package supports '
+                           '(e.g. 1.9.6.1950): ').strip()
+    if not PI_VERSION.fullmatch(pi_version or ''):
+        raise ValueError(f'PixInsight version must be like 1.9.6.1950, got {pi_version!r}')
+
+    scripts_root = folder / 'src/scripts'
+    for dep in deps:
+        shutil.copytree(source / dep, scripts_root / dep)
+    (scripts_root / script_folder(repo)).mkdir(parents=True)
+    write_deps(folder / DEPS_FILE, name, pi_version, scripts_root, deps)
+    print(f'Created {folder}')
+    for dep in deps:
+        print(f'  {dep} {dependency_version(scripts_root, dep)} copied from {source / dep}')
+
+    # Printed help for the manual steps.
+    prev_spec = packages.get(previous, {}) if previous else {}
+    entry = {'placeholder': name.upper(), 'zip': zip_rel, 'dir': dir_rel}
+    version_file = PurePosixPath(prev_spec.get('version_source', 'AutoIntegrateGlobal.js')).name
+    entry['version_source'] = f'{dir_rel}/src/scripts/{script_folder(repo)}/{version_file}'
+    for key in ('version_var', 'info_var'):
+        if key in prev_spec:
+            entry[key] = prev_spec[key]
+    step = 1
+    if name in packages:
+        print(f'\nPackage {name} is already in the config.')
+    else:
+        print(f'\n{step}. In the config, add to "packages":\n  "{name}": ' + json.dumps(entry, indent=4).replace('\n', '\n  '))
+        step += 1
+    template = site.root / relpath(repo['template'])
+    upper = '1.9.99'
+    in_template = platform_range(template, PurePosixPath(zip_rel).name)
+    if previous and not prev_spec.get('frozen'):
+        print(f'\n{step}. Add "frozen": true to package {previous}.')
+        step += 1
+    if in_template:
+        print(f'Package {name} is already in {template}, version="{in_template}".')
+    elif previous:
+        prev_range = platform_range(template, PurePosixPath(relpath(prev_spec['zip'])).name) if prev_spec else None
+        if prev_range and ':' in prev_range:
+            lower, upper = prev_range.split(':', 1)
+            print(f'\n{step}. In {template}, close the range of {previous}:\n'
+                  f'   version="{lower}:{previous_build(pi_version)}"')
+            step += 1
+    token = name.upper()
+    if not in_template:
+        print(f'\n{step}. In {template}, add a platform block for {name} (copy <remove> and <description> from the previous block):\n'
+              f'   <platform os="all" arch="noarch" version="{pi_version}:{upper}">\n'
+              f'      <package fileName="{PurePosixPath(zip_rel).name}"\n'
+              f'               sha1="XXX SHA1 {token} XXX"\n'
+              f'               type="script"\n'
+              f'               releaseDate="XXX RELEASE DATE {token} XXX">\n'
+              f'         <title>\n'
+              f'            AutoIntegrate XXX VERSION {token} XXX - XXX INFO {token} XXX\n'
+              f'         </title>\n'
+              f'         ...\n'
+              f'      </package>\n'
+              f'   </platform>')
+        step += 1
+    elif not in_template.startswith(pi_version + ':'):
+        print(f'NOTE: the template range of {name} does not start at {pi_version}.')
+    features = []  # Script names from the previous package, else from any package with scripts.
+    for spec in [prev_spec] + list(packages.values()):
+        scripts = (site.root / relpath(spec['version_source'])).parent if spec.get('version_source') else None
+        if scripts and scripts.is_dir():
+            features = sorted(f.name for f in scripts.iterdir()
+                              if f.is_file() and f.suffix.lower() == '.js' and FEATURE_ID.search(f.read_bytes()))
+        if features:
+            break
+    script_dir = scripts_root / script_folder(repo)
+    print(f'\n{step}. In PixInsight CodeSign, add these scripts to the list:')
+    for f in features or ['<every #feature-id script>']:
+        print(f'   {script_dir / f}')
+    current_path.parent.mkdir(parents=True, exist_ok=True)
+    current_path.write_text(name + '\n', encoding='utf-8')
+    print(f'\nCurrent package is now {name} ({current_path}). Copy the scripts into {script_dir} '
+          f'before signing. check-deps fails until the config is updated.')
+    return name
+
+
 def prepare(site, dry_run):
     repo = site.repo
     if not repo:
@@ -446,6 +811,15 @@ def prepare(site, dry_run):
             current = xri_normalized(xri_root(target))
         except ValueError as e:
             print(f'WARNING: existing XRI unreadable, it will be regenerated: {e}', file=sys.stderr)
+    problems = check_dependencies(site)
+    for name, spec in signed_packages(repo):
+        if not spec.get('frozen'):
+            try:
+                problems += check_signatures(site.root, repo, name, spec)
+            except ValueError as e:
+                problems.append(str(e))
+    problems += check_frozen(site.root, repo, existing, target)
+    raise_problems(problems)
     out = render_xri(site.root, repo, existing)
     if current is not None and current == xri_normalized(ET.fromstring(out.encode('utf-8'))):
         signed = xri_is_signed(target)
@@ -782,7 +1156,7 @@ def verify(args, site):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description='Deploy website and PixInsight repository files over SSH/SFTP')
-    p.add_argument('command', choices=['prepare', 'publish', 'status', 'verify', 'init'])
+    p.add_argument('command', choices=['prepare', 'publish', 'status', 'verify', 'init', 'check-deps', 'new-package'])
     p.add_argument('--config', default=None, help=f'Site config: path, or name next to deploy.py (am -> am.json). Default {DEFAULT_CONFIG}')
     p.add_argument('--env', required=True, help='Environment from the config, e.g. product, test, debug')
     p.add_argument('--component', default=None, help='Component from the config, or all (not needed for prepare)')
@@ -791,17 +1165,22 @@ def main(argv=None):
     p.add_argument('--force', action='store_true', help='publish: upload selected files even if the manifest says unchanged')
     p.add_argument('-v', '--verbose', action='store_true', help='List every file, including unchanged/matching ones')
     p.add_argument('--no-hash-cache', action='store_true', help='Rehash all local files instead of using the local hash cache')
+    p.add_argument('--pi-version', default=None, help='new-package: first PixInsight version and build, e.g. 1.9.6.1950 (asked if omitted)')
     args = p.parse_args(argv)
     try:
         site = Site(load_config(args.config), args.env, hash_cache=not args.no_hash_cache)
         if not site.root.is_dir():
             raise ValueError(f'Local directory not found: {site.root}')
-        if args.command != 'prepare' and not args.component:
+        if args.command not in ('prepare', 'check-deps', 'new-package') and not args.component:
             raise ValueError(f'--component is required for {args.command}')
         print(f'Site: {site.name}\nEnvironment: {site.env_name}\nLocal: {site.root}\nRemote: {site.remote_root}'
               + (f'\nComponent: {args.component}' if args.component else ''))
         if args.command == 'prepare':
             prepare(site, args.dry_run)
+        elif args.command == 'check-deps':
+            check_deps_command(site)
+        elif args.command == 'new-package':
+            new_package(site, args.pi_version)
         elif args.command in ('publish', 'status'):
             args.dry_run = args.dry_run or args.command == 'status'
             deploy(args, site)
