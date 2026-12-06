@@ -1,94 +1,87 @@
+"""Find new images and write gallery lines for them.
+
+Run in the site folder (c:\\ruuth.net) before deploying.
+
+An image is new if images/<name> is newer than the previous run and <name> is not yet used in any
+.html or .js file. For each new image a line is written into imghtml.txt, ready to be copied into a
+gallery list in the right .html file (see gallery.js):
+
+    DSC01234.jpg
+
+Add a caption after the name if needed. Missing small images (images/small/small_<name>) are
+reported. Files are uploaded with the deploy tool, not by this script.
+
+The time of the previous run is kept in findnewimages.stamp. Without it, the time of imgftp.scr
+from the old FTP upload is used, or else all images are checked.
+"""
+import datetime
 import glob
 import os
-import datetime
+import re
 
-print ('python findnewimages.py')
-print ('- finds images files that are not in any html file')
-print ('HTML code for new images is written into imghtml.txt')
-print ('- copy content from there to correct .html files')
-print ('Processing...')
-print ('')
+STAMP = 'findnewimages.stamp'
+OUTPUT = 'imghtml.txt'
+IMAGE_PATTERNS = ['images/*.jpg', 'images/*.png']
 
-last_modified_date = datetime.datetime.fromtimestamp(os.path.getmtime("imgftp.scr"))
 
-imgpath = "images/*.jpg"
-imgfiles = glob.glob(imgpath)
-imglist = []
-for img in imgfiles:
-    baseimg = img[7:]
-    modified_date = datetime.datetime.fromtimestamp(os.path.getmtime(img))
-    if modified_date > last_modified_date:
-        imglist.append(baseimg)
+def last_run_time():
+    for name in (STAMP, 'imgftp.scr'):
+        if os.path.exists(name):
+            return os.path.getmtime(name), name
+    return 0, None
 
-imgpath = "images/small/*.jpg"
-imgfiles = glob.glob(imgpath)
-smallimglist = []
-for img in imgfiles:
-    baseimg = img[13:]
-    modified_date = datetime.datetime.fromtimestamp(os.path.getmtime(img))
-    if modified_date > last_modified_date:
-        smallimglist.append(baseimg)
 
-htmlpath = "*.html"
-htmlfiles = glob.glob(htmlpath)
-htmllist = []
-for html in htmlfiles:
-    modified_date = datetime.datetime.fromtimestamp(os.path.getmtime(html))
-    if modified_date > last_modified_date:
-        htmllist.append(html)
+def used_names():
+    """All text of .html and .js files, for checking whether an image is already used."""
+    text = []
+    for name in glob.glob('*.html') + glob.glob('*.js'):
+        with open(name, encoding='utf-8', errors='replace') as f:
+            text.append(f.read())
+    return '\n'.join(text)
 
-htmlpath = "*.js"
-jsfiles = glob.glob(htmlpath)
-jslist = []
-for js in jsfiles:
-    modified_date = datetime.datetime.fromtimestamp(os.path.getmtime(js))
-    if modified_date > last_modified_date:
-        jslist.append(js)
 
-htmlpath = "*.css"
-cssfiles = glob.glob(htmlpath)
-csslist = []
-for css in cssfiles:
-    modified_date = datetime.datetime.fromtimestamp(os.path.getmtime(css))
-    if modified_date > last_modified_date:
-        csslist.append(css)
+def is_used(name, text):
+    # Whole file name, not part of a longer one such as small_<name> or X<name>
+    return re.search(r'(?<![\w.-])(?:images/)?' + re.escape(name) + r'(?![\w.-])', text) is not None
 
-f = open("imgftp.scr", "w")
-f.write ('cd html\n')
-for html in htmllist:
-    f.write ('put '+html+'\n')
-    print ('Add '+html+' to imgftp.scr')
-for js in jslist:
-    f.write ('put '+js+'\n')
-    print ('Add '+js+' to imgftp.scr')
-for css in csslist:
-    f.write ('put '+css+'\n')
-    print ('Add '+css+' to imgftp.scr')
-f.write ('cd images\n')
-f.write ('lcd images\n')
-for baseimg in imglist:
-    f.write ('put '+baseimg+'\n')
-    print ('Add '+baseimg+' to imgftp.scr')
-f.write ('cd small\n')
-f.write ('lcd small\n')
-for baseimg in smallimglist:
-    f.write ('put '+baseimg+'\n')
-    print ('Add baseimg '+baseimg+' to imgftp.scr')
-f.close()
 
-f = open("imghtml.txt", "w")
-for baseimg in imglist:
-    f.write ('<div>\n')
-    f.write ('<a href="images/'+baseimg+'">\n')
-    f.write ('<img src="images/small/small_'+baseimg+'"\n')
-    f.write ('alt="'+baseimg+'" >\n')
-    f.write ('</a>\n')
-    f.write ('<br>\n')
-    f.write ('<small></small>\n')
-    f.write ('</div>\n')
-    f.write ('\n')
-f.close()
+def main():
+    print('python findnewimages.py')
+    print('- finds new images that are not in any .html or .js file')
+    print('- writes gallery lines for them into ' + OUTPUT)
+    print('')
 
-print ('')
-print ('Completed generating imgftp.scr')
-print ('- send files with a command runftp.bat imgftp.scr')
+    since, since_file = last_run_time()
+    if since_file:
+        when = datetime.datetime.fromtimestamp(since).strftime('%Y-%m-%d %H:%M')
+        print('Images changed after ' + when + ' (' + since_file + ')')
+    else:
+        print('No previous run found, checking all images')
+
+    text = used_names()
+    files = sorted(set(f for p in IMAGE_PATTERNS for f in glob.glob(p)), key=os.path.getmtime)
+    new_images = []
+    for path in files:
+        name = os.path.basename(path)
+        if os.path.getmtime(path) > since and not is_used(name, text):
+            new_images.append(name)
+
+    with open(OUTPUT, 'w', encoding='utf-8') as f:
+        for name in new_images:
+            f.write(name + '\n')
+
+    print('')
+    for name in new_images:
+        small = os.path.join('images', 'small', 'small_' + name)
+        note = '' if os.path.exists(small) else '   MISSING ' + small.replace('\\', '/')
+        print('New image ' + name + note)
+    print('')
+    print(str(len(new_images)) + ' new images written into ' + OUTPUT)
+    print('- copy the lines into the gallery lists of the right .html files')
+
+    # Remember this run
+    with open(STAMP, 'w') as f:
+        f.write(datetime.datetime.now().isoformat() + '\n')
+
+
+main()
