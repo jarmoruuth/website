@@ -9,19 +9,35 @@ gallery list in the right .html file (see gallery.js):
     DSC01234.jpg
 
 Add a caption after the name if needed. Missing small images (images/small/small_<name>) are
-reported. Files are uploaded with the deploy tool, not by this script.
+created from the big image, SMALL_HEIGHT pixels high, so only the big image needs to be exported
+from Lightroom. An existing small image is never overwritten. Files are uploaded with the deploy
+tool, not by this script.
 
 The time of the previous run is kept in findnewimages.stamp. Without it, the time of imgftp.scr
 from the old FTP upload is used, or else all images are checked.
+
+    python findnewimages.py --small
+
+only creates the missing small images of images that pages show as thumbnails, for example after
+updatefiles.bat has copied new .html files. An image referred to with a full path (images/<name>)
+is shown as is and needs no small image. imghtml.txt and findnewimages.stamp are not changed.
 """
 import datetime
 import glob
 import os
 import re
+import sys
+
+try:
+    from PIL import Image, ImageFilter, ImageOps
+except ImportError:
+    Image = None
 
 STAMP = 'findnewimages.stamp'
 OUTPUT = 'imghtml.txt'
 IMAGE_PATTERNS = ['images/*.jpg', 'images/*.png']
+SMALL_HEIGHT = 200
+SMALL_QUALITY = 80
 
 
 def last_run_time():
@@ -45,7 +61,69 @@ def is_used(name, text):
     return re.search(r'(?<![\w.-])(?:images/)?' + re.escape(name) + r'(?![\w.-])', text) is not None
 
 
+def needs_small(name, text):
+    # Bare name as in gallery lists, not images/<name>, or small_<name> used directly
+    bare = r'(?<![\w./-])' + re.escape(name) + r'(?![\w.-])'
+    return re.search(bare, text) is not None or ('small_' + name) in text
+
+
+def make_small(path, small):
+    """Create small image, SMALL_HEIGHT pixels high, keeping the aspect ratio and color profile."""
+    with Image.open(path) as im:
+        icc = im.info.get('icc_profile')
+        im = ImageOps.exif_transpose(im)
+        if im.height > SMALL_HEIGHT:
+            width = max(1, round(im.width * SMALL_HEIGHT / im.height))
+            im = im.resize((width, SMALL_HEIGHT), Image.LANCZOS)
+            im = im.filter(ImageFilter.UnsharpMask(radius=0.6, percent=60, threshold=2))
+        options = {}
+        if icc:
+            options['icc_profile'] = icc
+        if not small.lower().endswith('.png'):
+            if im.mode not in ('RGB', 'L'):
+                im = im.convert('RGB')
+            options.update(quality=SMALL_QUALITY, optimize=True)
+        im.save(small, **options)
+        return im.size
+
+
+def small_note(name):
+    """Create the small image of name if it is missing, return a note about it for printing."""
+    small = os.path.join('images', 'small', 'small_' + name)
+    small_name = small.replace('\\', '/')
+    if os.path.exists(small):
+        return ''
+    if Image is None:
+        return '   MISSING ' + small_name + ' (install Pillow to create it: pip install pillow)'
+    try:
+        size = make_small(os.path.join('images', name), small)
+        return '   created ' + small_name + ' ' + str(size[0]) + 'x' + str(size[1])
+    except Exception as e:
+        return '   MISSING ' + small_name + ', creating failed: ' + str(e)
+
+
+def image_files():
+    return sorted(set(f for p in IMAGE_PATTERNS for f in glob.glob(p)), key=os.path.getmtime)
+
+
+def create_missing_smalls():
+    print('python findnewimages.py --small')
+    print('- creates missing small images of images used in .html and .js files')
+    text = used_names()
+    count = 0
+    for path in image_files():
+        name = os.path.basename(path)
+        if not os.path.exists(os.path.join('images', 'small', 'small_' + name)) and needs_small(name, text):
+            print(name + small_note(name))
+            count += 1
+    print(str(count) + ' missing small images')
+
+
 def main():
+    if '--small' in sys.argv[1:]:
+        create_missing_smalls()
+        return
+
     print('python findnewimages.py')
     print('- finds new images that are not in any .html or .js file')
     print('- writes gallery lines for them into ' + OUTPUT)
@@ -59,7 +137,7 @@ def main():
         print('No previous run found, checking all images')
 
     text = used_names()
-    files = sorted(set(f for p in IMAGE_PATTERNS for f in glob.glob(p)), key=os.path.getmtime)
+    files = image_files()
     new_images = []
     for path in files:
         name = os.path.basename(path)
@@ -72,9 +150,7 @@ def main():
 
     print('')
     for name in new_images:
-        small = os.path.join('images', 'small', 'small_' + name)
-        note = '' if os.path.exists(small) else '   MISSING ' + small.replace('\\', '/')
-        print('New image ' + name + note)
+        print('New image ' + name + small_note(name))
     print('')
     print(str(len(new_images)) + ' new images written into ' + OUTPUT)
     print('- copy the lines into the gallery lists of the right .html files')
