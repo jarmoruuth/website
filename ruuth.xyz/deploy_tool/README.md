@@ -129,10 +129,16 @@ In the example, test and debug share one local folder, so they use the same sign
 ## Signed packages
 
 A signature made with PixInsight CodeSign covers the signed script and every file it includes,
-except `<pjsr/...>` system includes. AutoIntegrate includes ImageSolver and AnnotateImage, so a
-PixInsight update that changes them makes the signatures invalid. Each set of these dependencies
-therefore gets its own package (`p1`, `p2`, ...), its own zip and its own `<platform>` block in the
-template, with a PixInsight version range such as `1.9.6.1950:1.9.99`. Old packages are frozen.
+except `<pjsr/...>` system includes. Up to `p1`, AutoIntegrate included ImageSolver and
+AnnotateImage, so a PixInsight update that changed them made the signatures invalid. Each set of
+these dependencies therefore gets its own package (`p1`, `p2`, ...), its own zip and its own
+`<platform>` block in the template, with a PixInsight version range such as `1.9.6.1950:1.9.99`.
+Old packages are frozen.
+
+From `p2` (PixInsight 1.9.6.1723) AutoIntegrate includes only `<pjsr/...>` libraries, among them
+`<pjsr/astrometry/ImageSolverEngine.js>`. `p2` has no dependencies, so PixInsight updates no longer
+invalidate its signatures and need no new package. The section default `dependencies` is `[]`, and
+`p1` keeps its own list so that its archived copies are still checked.
 
 Package folder, laid out like a PixInsight installation so that `../ImageSolver` resolves while
 signing:
@@ -148,7 +154,7 @@ Config keys in `pixinsight`:
 
 | Key | Meaning |
 |---|---|
-| `dependencies` | Dependency folders, e.g. `["ImageSolver", "AnnotateImage"]`. Turns the checks on. |
+| `dependencies` | Dependency folders of new packages, e.g. `["ImageSolver", "AnnotateImage"]`, or `[]`. The key turns the checks on, also when the list is empty. |
 | `dependencies_source` | Installed PixInsight scripts folder, e.g. `C:/Program Files/PixInsight/src/scripts` |
 | `current_package` | File naming the current package, e.g. `autointegrate/current_package.txt`. Bat files read it too. |
 | `package_dir` / `package_zip` | Name patterns for new packages: `autointegrate/{name}`, `autointegrate/autointegrate-{name}.zip` |
@@ -156,6 +162,8 @@ Config keys in `pixinsight`:
 
 Package keys:
 - `dir`: the package folder, required for a signed package.
+- `dependencies`: the package's own dependency folders, overrides the section default. `p1` has
+  `["ImageSolver", "AnnotateImage"]`.
 - `frozen: true`: the zip must stay identical to the one in the existing XRI.
 - `unsigned: true`: an old package without signatures. It skips the dependency and signature
   checks.
@@ -167,7 +175,7 @@ Checks, in `check-deps` and at the start of `prepare`:
 - `current_package.txt` names a package in the config, and every other package is frozen.
 - In a signing environment, each package's dependency copies match its `deps.txt`, and the
   installed dependencies still match the current package's `deps.txt`. If they don't, create a
-  new package.
+  new package. A current package without dependencies skips the installed check.
 
 `prepare` also checks the current package's zip:
 - Every `.js` in the package folder is in the zip, with identical content.
@@ -178,7 +186,7 @@ Frozen zips must be unchanged. Only `.js` and `.jsh` files are hashed in `deps.t
 the dependency folders are copied but not checked.
 
 `new-package` does the following:
-- Creates the next `pN` folder and copies the dependencies into it.
+- Creates the next `pN` folder and copies the section default dependencies into it, if any.
 - Writes `deps.txt` and `current_package.txt`.
 - Prints the manual edits: the config entry, the platform block for the template, the range to
   close in the previous block, and the scripts to add to the CodeSign list.

@@ -101,13 +101,11 @@ setting the screen to full screen mode helps.
 <br><br>
 </li>
 
-<li><i>include file not found: ../AdP/CommonUIControls.js</i><br>
-Starting from AutoIntegrate version 1.56 there is a dependency to ImageSolver script
-in the PixInsight distribution. This means that ImageSolver files must be in the ../AdP
-directory relative to AutoIntegrate directory. If you have manually downloaded 
-AutoIntegrate from GitHub you need to create ../AdP directory and copy the contents 
-of <i>Pixinsight-install-directory</i>/src/scripts/AdP there. In Windows the default 
-installation path to AdP is C:\Program Files\PixInsight\src\scripts\AdP.
+<li><i>include file not found: pjsr/astrometry/ImageSolverEngine.js</i><br>
+Starting from AutoIntegrate version 1.90 the ImageSolver engine is included from the PixInsight
+library. It is available in PixInsight 1.9.6 build 1723 and newer, so update PixInsight to fix this.
+Older AutoIntegrate versions needed a copy of ImageSolver files next to the AutoIntegrate directory,
+that is no longer needed.
 <br><br>
 </li>
 

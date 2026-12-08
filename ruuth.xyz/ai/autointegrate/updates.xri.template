@@ -53,7 +53,7 @@
          </description>
       </package>
    </platform>
-   <platform os="all" arch="noarch" version="1.9.6.1719:1.9.99">
+   <platform os="all" arch="noarch" version="1.9.6.1719:1.9.6.1722">
       <package fileName="autointegrate-p1.zip"
                sha1="XXX SHA1 P1 XXX"
                type="script"
@@ -69,6 +69,55 @@
          <description>
             <p>
                This update installs AutoIntegrate.js XXX VERSION P1 XXX
+            </p>
+            <p>
+            Version history between releases with detailed info can be seen from the following link: 
+            </p>
+            <p>
+            https://github.com/jarmoruuth/AutoIntegrate/releases
+            </p>
+            <p>
+                For generic information about AutoIntegrate script please check AutoIntegrate web page:
+            </p>
+            <p>
+               https://ruuth.xyz/AutoIntegrateInfo.html
+            </p>
+            <p>
+                This product is based on software from the PixInsight project, developed
+                by Pleiades Astrophoto and its contributors (https://pixinsight.com/).
+            </p>
+            <p>
+                <ul>
+                    <li>Copyright (c) 2018-2026 Jarmo Ruuth</li>
+                    <li>Copyright (c) 2022 Jean-Marc Lugrin</li>
+                    <li>Copyright (c) 2021 rob pfile</li>
+                    <li>Copyright (c) 2013 Andres del Pozo</li>
+                    <li>Copyright (c) 2009-2013 Georg Viehoever</li>
+                    <li>Copyright (c) 2019 Vicent Peris (OAUV). All Rights Reserved.</li>
+                    <li>Copyright (c) 2025 Riccardo Paterniti</li>
+                    <li>Copyright (c) 2003-2026 Pleiades Astrophoto S.L. All Rights Reserved.</li>
+                </ul>
+            </p>
+         </description>
+      </package>
+   </platform>
+   <platform os="all" arch="noarch" version="1.9.6.1723:1.9.99">
+      <package fileName="autointegrate-p2.zip"
+               sha1="XXX SHA1 P2 XXX"
+               type="script"
+               releaseDate="XXX RELEASE DATE P2 XXX">
+         <title>
+            AutoIntegrate XXX VERSION P2 XXX - XXX INFO P2 XXX
+         </title>
+         <remove>
+         src/scripts/AutoIntegrate.js
+         src/scripts/AutoIntegrate/VeraLux_HyperMetric_Stretch.js
+         src/scripts/AutoIntegrate/BasicPreviewControl.js
+         src/scripts/AutoIntegrate/AutoIntegrateAnnotateImage.js
+         </remove>
+         <description>
+            <p>
+               This update installs AutoIntegrate.js XXX VERSION P2 XXX
             </p>
             <p>
             Version history between releases with detailed info can be seen from the following link: 

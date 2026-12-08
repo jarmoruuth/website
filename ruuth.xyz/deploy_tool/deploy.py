@@ -446,6 +446,10 @@ def render_xri(root, repo, existing_entries, now=None):
 #   <dir>/src/scripts/<dependency>/     copies of PixInsight scripts, used only for signing
 # A signature covers every #included file except <pjsr/...> system includes, so it is valid only
 # with the exact dependency versions it was made with.
+#
+# "dependencies" in the "pixinsight" section turns the checks on and lists the dependencies of new
+# packages. A package can have its own "dependencies" list, which overrides it. A package with an
+# empty list includes only <pjsr/...> libraries, so PixInsight updates never invalidate it.
 
 DEPS_FILE = 'deps.txt'
 DEPENDENCY_EXTENSIONS = ('.js', '.jsh')
@@ -465,9 +469,20 @@ def package_root(root, name, spec):
     return root / relpath(spec['dir'])
 
 
+def signing_enabled(repo):
+    """The "dependencies" key turns the checks on, also when it is an empty list."""
+    return 'dependencies' in repo
+
+
+def package_dependencies(repo, spec):
+    """The package's own "dependencies", else the section default."""
+    deps = spec.get('dependencies')
+    return list(deps) if deps is not None else list(repo.get('dependencies') or [])
+
+
 def signed_packages(repo):
     """Packages whose scripts are signed. Without "dependencies" in the config nothing is checked."""
-    if not repo.get('dependencies'):
+    if not signing_enabled(repo):
         return []
     return [(name, spec) for name, spec in repo['packages'].items() if not spec.get('unsigned')]
 
@@ -540,8 +555,7 @@ def check_dependencies(site):
     """Check current_package.txt against the config, and in a signing environment the dependency
     copies of every package and the installed PixInsight scripts. Returns a list of problems."""
     repo = site.repo
-    deps = repo.get('dependencies') or []
-    if not deps:
+    if not signing_enabled(repo):
         return []
     problems = []
     current = read_current_package(site)
@@ -559,7 +573,7 @@ def check_dependencies(site):
                             f'Add "frozen": true to: {", ".join(others)}')
     if not site.env.get('sign_scripts'):
         return problems  # Release copies signed files; it has no dependency copies.
-    expected_current = None
+    expected_current, current_deps = None, []
     for name, spec in signed_packages(repo):
         try:
             folder = package_root(site.root, name, spec)
@@ -571,17 +585,18 @@ def check_dependencies(site):
             problems.append(f'Package {name}: missing {deps_path}')
             continue
         _, expected = read_deps(deps_path)
+        deps = package_dependencies(repo, spec)
         if name == current:
-            expected_current = expected
+            expected_current, current_deps = expected, deps
         diff = hash_differences(expected, dependency_hashes(folder / 'src/scripts', deps))
         if diff:
             problems.append(f'Package {name}: the dependency copies in {folder} differ from {DEPS_FILE} ({diff}). '
                             f'Restore them from backup, they are needed to sign this package.')
-    if expected_current is not None:
+    if expected_current is not None and current_deps:
         source = Path(repo['dependencies_source']).expanduser()
-        diff = hash_differences(expected_current, dependency_hashes(source, deps))
+        diff = hash_differences(expected_current, dependency_hashes(source, current_deps))
         if diff:
-            problems.append(f'{"/".join(deps)} in {source} changed since package {current} was created ({diff}). '
+            problems.append(f'{"/".join(current_deps)} in {source} changed since package {current} was created ({diff}). '
                             f'Create a new package with new-package.')
     return problems
 
@@ -654,7 +669,7 @@ def raise_problems(problems):
 def check_deps_command(site):
     if not site.repo:
         raise ValueError(f'Configuration {site.name} has no "pixinsight" section')
-    if not site.repo.get('dependencies'):
+    if not signing_enabled(site.repo):
         raise ValueError('No "dependencies" in the "pixinsight" section')
     raise_problems(check_dependencies(site))
     current = read_current_package(site)
@@ -692,9 +707,9 @@ def new_package(site, pi_version=None):
         raise ValueError(f'Environment {site.env_name} does not sign scripts ("sign_scripts": true). '
                          f'Create packages in the signing environment.')
     for key in ('dependencies', 'dependencies_source', 'package_dir', 'package_zip', 'current_package'):
-        if not repo.get(key):
+        if key not in repo or (key != 'dependencies' and not repo[key]):
             raise ValueError(f'"{key}" is missing from the "pixinsight" section')
-    deps = repo['dependencies']
+    deps = list(repo['dependencies'])
     source = Path(repo['dependencies_source']).expanduser()
     for dep in deps:
         if not (source / dep).is_dir():
@@ -733,6 +748,8 @@ def new_package(site, pi_version=None):
     print(f'Created {folder}')
     for dep in deps:
         print(f'  {dep} {dependency_version(scripts_root, dep)} copied from {source / dep}')
+    if not deps:
+        print('  No dependencies: the scripts include only <pjsr/...> libraries.')
 
     # Printed help for the manual steps.
     prev_spec = packages.get(previous, {}) if previous else {}

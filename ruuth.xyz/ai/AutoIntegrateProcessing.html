@@ -361,15 +361,15 @@ stretched image.
 <a href="ai_spcc.jpg"><img src="ai_spcc.jpg"></a>
 
 <p>
-SpectrophotometricColorCalibration (SPCC) uses star colors from the Gaia DR3/SP database for color calibration.
-SPCC is run on the linear RGB image. The Gaia DR3/SP database must be installed in PixInsight.
+SpectrophotometricColorCalibration (SPCC) uses star colors from the Gaia DR4/SP database, or the older Gaia DR3/SP database, for color calibration.
+SPCC is run on the linear RGB image. One of these databases must be installed in PixInsight. SPCC uses the most recent one installed. With PixInsight 1.9.6 build 1723 and newer, install the Gaia DR4/SP database.
 Some configuration options are available for SPCC.
 </p>
 <p>
 The <i>Auto</i> option next to <i>Color calibration using SPCC</i> is on by default. When <i>Color calibration using SPCC</i>
 is not checked, SPCC is used for RGB data, including OSC and DSLR data. It is not used for narrowband data, but when the
 <i>RGB stars</i> option creates the stars image from RGB channels, SPCC is used for the RGB stars image.
-If image solving or SPCC fails, for example when the Gaia DR3/SP database is not installed, ColorCalibration is used
+If image solving or SPCC fails, for example when no Gaia DR4/SP or DR3/SP database is installed, ColorCalibration is used
 instead, a warning is given and processing continues. The reason is shown in the <a href="#auto_options">Auto decisions</a> list.
 </p>
 <p>
@@ -431,6 +431,12 @@ If the image does not have center coordinates for plate solving then coordinates
 can be given in a new <i>Postprocessing / Image solving</i> section. Coordinates can be given manually or searched using an 
 online database (Sesame). Image solving needs correct focal length to work properly. If focal length 
 is not embedded into image metadata it can be given in the <i>Focal length</i> field.
+</p>
+<p>
+With PixInsight 1.9.6 build 1723 or newer the image can also be solved blindly, without coordinates or focal length.
+Blind solving needs an astrometric index file that is selected in the Gaia process preferences. The blind solver is used
+when the image has no coordinates and image scale, or when solving with them fails. Coordinates, focal length and
+pixel size given in the <i>Image solving</i> section are trusted, so the blind solver is then used only if solving with them fails.
 </p>
 
 <h3 id="sharpening">Sharpening and deconvolution</h3>
