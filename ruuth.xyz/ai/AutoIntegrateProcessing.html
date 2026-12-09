@@ -502,8 +502,14 @@ is not set when MLDenoise is selected, the script asks for it. The model file mu
 setting it in the PixInsight process does not suffice.
 </p>
 <p>
-The amount of noise reduction, high-precision inference and local support are set in the
+The amount of noise reduction, high-precision inference, local support and GPU sessions are set in the
 <i>Postprocessing / Noise reduction</i> section. Other MLDenoise settings use the default values.
+</p>
+<p>
+<i>GPU sessions</i> is the number of concurrent GPU inference sessions, the default is 2. More sessions can be
+faster but use more GPU memory. On GPUs with little memory, for example 6 GB or less, MLDenoise or MLStarExtraction
+may fail with a memory allocation error, especially when several AI tools are run one after another. Then try
+using 1 GPU session.
 </p>
 
 <p>
@@ -624,7 +630,7 @@ In the <i>Postprocessing / Stretching</i> section there are some settings for th
 
 <p>
 AutoIntegrate can automatically remove stars from an image. There are a few options to remove stars
-and combine them back into the starless image. Starnet2 or StarXTerminator can be used to
+and combine them back into the starless image. StarXTerminator, StarNet2 or MLStarExtraction can be used to
 remove stars. Star removal and stretching options are available in the <i>Postprocessing / Star stretching and removing</i> 
 section.
 </p>
@@ -638,10 +644,34 @@ For more details see <a href="AutoIntegrateGuides.html#narrowband_rgbstars">Auto
 in the narrowband guide.
 </p>
 
+<h4>MLStarExtraction</h4>
+
+<p>
+MLStarExtraction is a star removal process that is included in PixInsight starting from version 1.9.6 so it does
+not need to be installed separately. <i>Auto</i> uses it when the model file is set. It can be used on both
+linear and non-linear images.
+</p>
+<p>
+Like MLDenoise, MLStarExtraction needs a model file that must be downloaded separately. Model files have a .xmlm
+extension and they can be saved to any directory. The model file is set in the <i>Tools / MLStarExtraction</i> section.
+If the model file is not set when MLStarExtraction is selected, the script asks for it. The model file must be given
+in AutoIntegrate, setting it in the PixInsight process does not suffice.
+</p>
+<p>
+<i>Noise</i>, <i>High-precision inference</i> and <i>GPU sessions</i> are set in the <i>Postprocessing / Star stretching and removing</i> section.
+<i>Noise</i> is the amount of synthetic background noise, between 0.00 and 1.00, that is added back to areas
+where stars have been removed. The default is 1.00. Other MLStarExtraction settings use the default values.
+</p>
+<p>
+MLStarExtraction does not have an unscreen option. When unscreen is used, the stars image is created with
+the unscreen PixelMath formula from the original and starless images. Then also the synthetic noise from the
+starless image is visible in the stars image, a lower <i>Noise</i> value may help.
+</p>
+
 <h4>Steps to remove stars.</h4>
 
 <ul>
-<li>In the <i>Settings</i> / <i>Tools</i> section keep <i>Auto</i> to use StarXTerminator or StarNet2, whichever is installed, or select one of them explicitly.</li>
+<li>In the <i>Settings</i> / <i>Tools</i> section keep <i>Auto</i> to use the best available tool (StarXTerminator, StarNet2 or MLStarExtraction), or select one of them explicitly.</li>
 <li>In the <i>Postprocessing</i> / <i>Star stretching and removing</i> section select when to remove stars.</li>
 <li>Run a normal processing.</li>
 </ul>
@@ -921,7 +951,7 @@ of preference, and the first option <i>Auto</i> is the default.
 </p>
 <p>
 <i>Auto</i> selects the best available tool automatically when processing starts. AI based tools are preferred
-when they are clearly better. Both tools included in PixInsight, like MLDenoise, and installed external tools
+when they are clearly better. Both tools included in PixInsight, like MLDenoise and MLStarExtraction, and installed external tools
 are used. The selected tool is shown in the <a href="#auto_options">Auto decisions</a> list, for example
 <i>Auto noise removal tool: MLDenoise (best available tool, used if noise removal is enabled)</i>.
 The tool is selected for every category, but selecting a tool does not enable the processing. For example
@@ -934,18 +964,18 @@ If a tool is selected explicitly but it is not installed, a warning is given and
 <tr><th>Step</th><th>Auto checks tools in this order</th><th>If none is available</th></tr>
 <tr><td>Gradient correction</td><td>GradientCorrection</td><td>ABE on old PixInsight versions</td></tr>
 <tr><td>Noise removal</td><td>MLDenoise, NoiseXTerminator, DeepSNR</td><td>MultiscaleLinearTransform</td></tr>
-<tr><td>Star removal</td><td>StarXTerminator, StarNet2</td><td>Stars cannot be removed</td></tr>
+<tr><td>Star removal</td><td>StarXTerminator, StarNet2, MLStarExtraction</td><td>Stars cannot be removed</td></tr>
 <tr><td>Deconvolution/sharpening</td><td>BlurXTerminator</td><td>MultiscaleLinearTransform sharpening</td></tr>
 </table>
 
 <p>
-MLDenoise is used by <i>Auto</i> only if the model file is set in the <i>Tools / MLDenoise</i> section. For gradient correction <i>Auto</i> always uses
+MLDenoise and MLStarExtraction are used by <i>Auto</i> only if the model file is set in the <i>Tools</i> tab. For gradient correction <i>Auto</i> always uses
 GradientCorrection, other gradient correction tools must be selected explicitly.
 </p>
 <p>
 Selecting a tool does not turn the processing step on or off. That is done with the options of each step.
 Settings for each tool are in the section of the processing step where the tool is used. The <i>Tools</i> tab
-has only tool setup like the MLDenoise model file.
+has only tool setup like the MLDenoise and MLStarExtraction model files.
 </p>
 
 <table class="simple">
@@ -998,9 +1028,7 @@ In the <i>Postprocessing / Noise reduction</i> section there are settings for No
 In the <i>Postprocessing / Star stretching and removing</i> section there are settings for StarXTerminator.
 </p>
 <p>
-There it is possible to select other than the default AI model. You can see the default AI model in the tooltip.
-AI models are stored in the PixInsight installation directory and have a .pb extension.
-At least in Windows they are in the PixInsight/library directory.
+StarXTerminator selects the AI model itself.
 </p>
 <p>
 If you are getting tiling artifacts you can check <i>Large overlap</i> option. It runs slower but should give better results.
