@@ -298,7 +298,13 @@ Notes on different gradient correction methods:
   <li>When using MultiscaleGradientCorrection you need to set up the MARS database in PixInsight. 
     Note that the MARS database does not yet cover the whole sky. 
     If the image area is not in the MARS database, normal GradientCorrection is used.
+    Option <i>Allow MARS mosaics</i> composes a reference image from several MARS images when no single one
+    contains the image, which can avoid falling back to another method.
     Also the image must be plate solved when using MultiscaleGradientCorrection. </li>
+  <li>MultiscaleGradientCorrection can compute the scale factor of each channel automatically with option <i>Auto scale factors</i>,
+    and correct gradients along the image edges with option <i>Edge correction</i>. These options are off by default.
+    Automatic scale factors may fail with narrowband images because MARS reference data is broadband.
+    In that case MultiscaleGradientCorrection is run again with the manual scale factor.</li>
 </ul>
   
 <p>
