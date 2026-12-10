@@ -157,7 +157,7 @@
         </table>
 
         <div class="info">
-            <strong>Note:</strong> Additional properties may be added during processing (such as <code>best_image</code>, <code>reference_image</code>, <code>saved_measurements</code>, and <code>flowchartData</code>), but these are not part of the input configuration.
+            <strong>Note:</strong> Additional properties may be added during processing (such as <code>best_image</code>, <code>reference_image</code>, <code>saved_measurements</code>, <code>saved_measurements_format</code>, and <code>flowchartData</code>), but these are not part of the input configuration.
         </div>
     </div>
 
@@ -216,7 +216,7 @@
             <tr>
                 <td>2</td>
                 <td><span class="type-badge">Number</span></td>
-                <td>Weight score (0 initially, normally populated by SubframeSelector during processing)</td>
+                <td>Weight score (0 initially, normally populated by ImageAnalysis during processing)</td>
             </tr>
             <tr>
                 <td>3</td>
@@ -388,7 +388,7 @@
         <ul>
             <li><strong>Enabling/Disabling Files:</strong> Set the enabled flag (index 1) to false to temporarily exclude a file without removing it from the list</li>
             <li><strong>File Paths:</strong> Can be absolute paths or relative to the script's working directory</li>
-            <li><strong>Weight Scores:</strong> Initially set to 0 for light frames; populated automatically by SubframeSelector during processing</li>
+            <li><strong>Weight Scores:</strong> Initially set to 0 for light frames; populated automatically by ImageAnalysis during processing</li>
             <li><strong>Window Prefix:</strong> Useful for keeping multiple processing sessions organized</li>
         </ul>
     </div>

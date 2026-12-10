@@ -73,7 +73,7 @@
 
 <p>
 Several processing choices have an <i>Auto</i> option that makes the choice based on the data. Auto decides during processing,
-for example after SubframeSelector has measured the images, so the decision can be different for different data sets.
+for example after ImageAnalysis has measured the images, so the decision can be different for different data sets.
 If an option is selected explicitly, it is always used and Auto does not change it.
 </p>
 
@@ -195,12 +195,12 @@ and Auto drizzle cannot detect from the images whether they are dithered. When i
 drizzle is used with the selected scale if all of the following are true:
 </p>
 <ul>
-<li>The median FWHM measured by SubframeSelector is less than 2 pixels.</li>
+<li>The median FWHM measured by ImageAnalysis is less than 2 pixels.</li>
 <li>Every filter has at least 20 images.</li>
 <li>The drizzled image is not larger than 150 megapixels.</li>
 </ul>
 <p>
-Auto drizzle is not used in fast mode, with FastIntegration, with comet alignment or when SubframeSelector is not run.
+Auto drizzle is not used in fast mode, with FastIntegration, with comet alignment or when ImageAnalysis is not run.
 Check Auto drizzle only when your images are dithered.
 </p>
 

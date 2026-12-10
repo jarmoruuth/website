@@ -374,7 +374,7 @@ the <a href="#metricsvisualizer">Metrics visualizer</a> section.
 <a href="ai_weight.jpg"><img src="ai_weight.jpg"></a>
 
 <p>
-AutoIntegrate has a few ways to automatically filter out files based on image statistics calculated by the SubframeSelector process.
+AutoIntegrate has a few ways to automatically filter out files based on image statistics calculated by the ImageAnalysis process.
 </p><p>
 The simplest filtering uses a limit value for SSWEIGHT. Only files with calculated SSWEIGHT above the limit value are included. 
 This is a good way to filter files if the expected SSWEIGHT values are known. Calculated SSWEIGHT values can be checked from 
@@ -388,7 +388,7 @@ data. It can be useful in cases with huge data sets where filtering gets too com
 </p>
 <a href="ai_outlier.jpg"><img src="ai_outlier.jpg"></a>
 <p>
-The following variables can be used for filtering outliers: SSWEIGHT, FWHM, Eccentricity, SNR, Star count, PSF Signal and PSF Power.
+The following variables can be used for filtering outliers: SSWEIGHT, FWHM, Eccentricity, SNR, Star count and PSF Signal.
 Each variable is used independently to detect and filter outliers.
 </p><p>
 There are also three ways to calculate outlier filtering threshold values:
@@ -425,9 +425,9 @@ Metrics visualizer can be opened from the <i>Preprocessing / Weighting and filte
 <i>Metrics visualizer</i> button in the <i>Files</i> tab.
 </p>
 <p>
-Requirement for the metrics visualizer is that the SubframeSelector process has been run and metrics has been calculated 
+Requirement for the metrics visualizer is that the ImageAnalysis process has been run and metrics has been calculated 
 for the files in the file list. 
-If the SubframeSelector process has not been run, the Metrics visualizer will ask if it should be run.
+If the ImageAnalysis process has not been run, the Metrics visualizer will ask if it should be run.
 </p>
 <p>
 Metrics are always created when light files are processed.
